@@ -636,7 +636,7 @@ function groupBusinessHours(
   }
   return [...groups.values()].map((group) => ({
     ...group,
-    hours: group.hours.toSorted((left, right) => left.weekday - right.weekday),
+    hours: [...group.hours].sort((left, right) => left.weekday - right.weekday),
   }));
 }
 
