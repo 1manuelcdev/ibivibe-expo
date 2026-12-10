@@ -22,8 +22,7 @@ describe('business editor API', () => {
         ],
       })
       .mockResolvedValueOnce({ data: { id: 'business-1' } })
-      .mockResolvedValueOnce({ data: [{ id: 'tag-1', name: 'Restaurantes' }] })
-      .mockResolvedValueOnce({ data: [{ id: 'location-1', city_id: 'city-1' }] });
+      .mockResolvedValueOnce({ data: [{ id: 'tag-1', name: 'Restaurantes' }] });
 
     await expect(businessEditorApi.getEditorData('account-1')).resolves.toMatchObject({
       business: { id: 'business-1' },
@@ -36,7 +35,6 @@ describe('business editor API', () => {
     expect(mocks.get).toHaveBeenNthCalledWith(3, '/tags', {
       params: { target_type: 'business' },
     });
-    expect(mocks.get).toHaveBeenNthCalledWith(4, '/businesses/business-1/locations');
   });
 
   it('uses the profile, contact and tag endpoints to persist edits', async () => {
