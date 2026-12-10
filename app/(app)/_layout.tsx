@@ -16,7 +16,24 @@ export default function AppLayout() {
         headerShown: false,
         sceneStyle: { backgroundColor: colors.background },
       }}
-    />
+    >
+      <Tabs.Screen name="home" />
+      <Tabs.Screen name="search" />
+      <Tabs.Screen name="favorites" />
+      <Tabs.Screen name="accounts" />
+      <Tabs.Screen name="accounts/manage" />
+      <Tabs.Screen name="admin" />
+      <Tabs.Screen name="businesses/[id]" />
+      <Tabs.Screen name="businesses/gallery" />
+      <Tabs.Screen name="businesses/index" />
+      <Tabs.Screen name="businesses/manage" />
+      <Tabs.Screen name="businesses/tags" />
+      <Tabs.Screen name="cities/[id]" />
+      <Tabs.Screen name="cities/index" />
+      <Tabs.Screen name="events" />
+      <Tabs.Screen name="settings" />
+      <Tabs.Screen name="under-development" />
+    </Tabs>
   );
 }
 

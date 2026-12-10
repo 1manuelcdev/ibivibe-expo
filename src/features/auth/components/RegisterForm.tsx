@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, type Control } from 'react-hook-form';
-import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, type TextInputInstance, View } from 'react-native';
 
 import { TextField } from '@/components/TextField';
 import type { RegisterFormValues } from '@/features/auth/models/auth-schemas';
@@ -16,9 +16,9 @@ export function RegisterForm() {
   const router = useRouter();
   const { control, error, formState, setValue, submit, trigger } = useRegisterViewModel();
   const [step, setStep] = useState<Step>(0);
-  const passwordInput = useRef<TextInput>(null);
-  const passwordConfirmationInput = useRef<TextInput>(null);
-  const slugInput = useRef<TextInput>(null);
+  const passwordInput = useRef<TextInputInstance>(null);
+  const passwordConfirmationInput = useRef<TextInputInstance>(null);
+  const slugInput = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     if (error) Alert.alert('Não foi possível criar sua conta', error);
@@ -111,8 +111,8 @@ function CredentialsStep({
 }: {
   control: Control<Values>;
   onComplete: () => void;
-  passwordConfirmationInput: React.RefObject<TextInput | null>;
-  passwordInput: React.RefObject<TextInput | null>;
+  passwordConfirmationInput: React.RefObject<TextInputInstance | null>;
+  passwordInput: React.RefObject<TextInputInstance | null>;
 }) {
   return (
     <View style={styles.main}>
@@ -164,7 +164,7 @@ function BasicInfoStep({
   control: Control<Values>;
   onComplete: () => void;
   onNameChange: (name: string) => void;
-  slugInput: React.RefObject<TextInput | null>;
+  slugInput: React.RefObject<TextInputInstance | null>;
 }) {
   return (
     <View style={styles.main}>
@@ -240,8 +240,8 @@ type FieldProps = {
   control: Control<Values>;
   label: string;
   name: Exclude<keyof Values, 'type'>;
-  inputRef?: React.RefObject<TextInput | null>;
-  nextInput?: React.RefObject<TextInput | null>;
+  inputRef?: React.RefObject<TextInputInstance | null>;
+  nextInput?: React.RefObject<TextInputInstance | null>;
   onSubmit?: () => void;
   onValueChange?: (value: string) => void;
 } & Omit<React.ComponentProps<typeof TextField>, 'error' | 'label' | 'onChangeText' | 'value'>;

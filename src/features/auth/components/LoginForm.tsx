@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Controller } from 'react-hook-form';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, type TextInputInstance, View } from 'react-native';
 
 import { TextField } from '@/components/TextField';
 import { useLoginViewModel } from '@/features/auth/viewmodels/useLoginViewModel';
@@ -13,7 +13,7 @@ type LoginFormProps = { initialEmail?: string };
 export function LoginForm({ initialEmail = '' }: LoginFormProps) {
   const router = useRouter();
   const { control, error, formState, submit } = useLoginViewModel(initialEmail);
-  const passwordInput = useRef<TextInput>(null);
+  const passwordInput = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     if (error) Alert.alert('Não foi possível entrar', error);
@@ -64,7 +64,7 @@ export function LoginForm({ initialEmail = '' }: LoginFormProps) {
                   error={fieldState.error?.message}
                   onBlur={onBlur}
                   onChangeText={onChange}
-                  onSubmitEditing={submit}
+                  onSubmitEditing={() => submit()}
                   placeholder="Senha"
                   ref={passwordInput}
                   returnKeyType="done"
@@ -78,7 +78,7 @@ export function LoginForm({ initialEmail = '' }: LoginFormProps) {
             </Pressable>
           </View>
 
-          <Pressable accessibilityRole="button" disabled={formState.isSubmitting} onPress={submit} style={({ pressed }) => [styles.submit, (pressed || formState.isSubmitting) && styles.pressed]}>
+          <Pressable accessibilityRole="button" disabled={formState.isSubmitting} onPress={() => submit()} style={({ pressed }) => [styles.submit, (pressed || formState.isSubmitting) && styles.pressed]}>
             <Text style={styles.submitLabel}>{formState.isSubmitting ? 'Entrando...' : 'Entrar'}</Text>
           </Pressable>
           <Pressable onPress={() => router.push('/(auth)/register')} style={styles.registerButton}>

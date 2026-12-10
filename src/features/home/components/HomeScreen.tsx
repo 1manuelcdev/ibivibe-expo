@@ -9,6 +9,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   Text,
   useWindowDimensions,
@@ -208,7 +209,7 @@ function HomeHeader({ city, onLocationPress }: { city: string; onLocationPress: 
 
 function SponsoredHighlights({ cities }: { cities: HomeCity[] }) {
   const router = useRouter();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isInteracting, setIsInteracting] = useState(false);
   const progress = useSharedValue(0);

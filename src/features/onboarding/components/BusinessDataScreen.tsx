@@ -8,7 +8,7 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,7 +33,7 @@ export function BusinessDataScreen() {
   const [hasBranches, setHasBranches] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [picker, setPicker] = useState<'branches' | 'headquarters' | null>(null);
-  const cnpjInput = useRef<TextInput>(null);
+  const cnpjInput = useRef<TextInputInstance>(null);
   const digits = cnpj.replace(/\D/g, '');
 
   const isValid = Boolean(name.trim() && headquartersCity && digits.length === 14);
