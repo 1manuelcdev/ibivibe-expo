@@ -16,12 +16,7 @@ export function OverviewScreen({ kind }: { kind: OverviewKind }) {
   const query =
     kind === 'cities' ? home.cities : kind === 'businesses' ? home.businesses : home.events;
   const title = kind === 'cities' ? 'Cidades' : kind === 'businesses' ? 'Empresas' : 'Eventos';
-  const subtitle =
-    kind === 'cities'
-      ? 'Alto da Serra'
-      : kind === 'businesses'
-        ? 'Novos no app'
-        : 'Próximos eventos';
+  const subtitle = kind === 'businesses' ? 'Novos no app' : 'Próximos eventos';
   const cityCoverUrls = useEntityCoverUrls(
     'city',
     kind === 'cities' ? (query.data ?? []).map((city) => city.id) : [],
@@ -49,9 +44,9 @@ export function OverviewScreen({ kind }: { kind: OverviewKind }) {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.sectionTitle}>{subtitle}</Text>
+        {kind !== 'cities' && <Text style={styles.sectionTitle}>{subtitle}</Text>}
         {query.isLoading ? (
-          <LoadingRows />
+          <LoadingRows kind={kind} />
         ) : query.isError ? (
           <ErrorState onRetry={() => query.refetch()} title={title} />
         ) : query.data?.length ? (
@@ -156,7 +151,14 @@ function EntityRow({
 }) {
   const [failed, setFailed] = useState(false);
   return (
-    <Pressable onPress={onPress} style={styles.card}>
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.row,
+        styles.entityRow,
+        kind !== 'city' && [styles.cardSurface, styles.cardBorder],
+      ]}
+    >
       <View
         style={[
           styles.thumb,
@@ -192,11 +194,11 @@ function EntityRow({
     </Pressable>
   );
 }
-function LoadingRows() {
+function LoadingRows({ kind }: { kind: OverviewKind }) {
   return (
     <>
       {[1, 2, 3, 4].map((item) => (
-        <View key={item} style={styles.loadingCard}>
+        <View key={item} style={[styles.row, kind !== 'cities' && styles.cardSurface]}>
           <View style={styles.loadingThumb} />
           <View style={styles.loadingText}>
             <View style={styles.loadingLine} />
@@ -258,17 +260,19 @@ const styles = {
     fontSize: 17,
     marginBottom: 4,
   },
-  card: {
-    alignItems: 'center' as const,
-    backgroundColor: '#27272A',
-    borderColor: colors.border,
-    borderRadius: 14,
-    borderWidth: 1,
+  row: {
     flexDirection: 'row' as const,
     gap: 12,
     minHeight: 96,
-    padding: 12,
+    paddingVertical: 12,
   },
+  entityRow: { alignItems: 'center' as const },
+  cardSurface: {
+    backgroundColor: '#27272A',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+  },
+  cardBorder: { borderColor: colors.border, borderWidth: 1 },
   thumb: {
     alignItems: 'center' as const,
     backgroundColor: colors.background,
@@ -293,14 +297,6 @@ const styles = {
     fontSize: 11,
     paddingHorizontal: 6,
     paddingVertical: 3,
-  },
-  loadingCard: {
-    backgroundColor: '#27272A',
-    borderRadius: 14,
-    flexDirection: 'row' as const,
-    gap: 12,
-    minHeight: 96,
-    padding: 12,
   },
   loadingThumb: { backgroundColor: '#3F3F46', borderRadius: 9, height: 70, width: 78 },
   loadingText: { flex: 1, gap: 12, justifyContent: 'center' as const },

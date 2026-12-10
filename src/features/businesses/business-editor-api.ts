@@ -22,6 +22,18 @@ export type BusinessContactUpdate = {
   whatsapp?: string | null;
 };
 
+export type BusinessHoursUpdate = NonNullable<BusinessDetail['hours']>;
+export type BusinessLocation = NonNullable<BusinessDetail['locations']>[number] & {
+  address?: string | null;
+  city_id?: string;
+  is_headquarter?: boolean;
+};
+export type BusinessLocationUpdate = {
+  address?: string;
+  city_id: string;
+  is_headquarter?: boolean;
+};
+
 export type BusinessUploadImage = Pick<PreparedImage, 'fileName' | 'mimeType' | 'uri'>;
 export type UploadImageOptions = {
   onProgress?: (progress: number) => void;
@@ -55,15 +67,25 @@ export const businessEditorApi = {
       apiClient.get<BusinessDetail>(`/businesses/${business.id}/public-profile`),
       apiClient.get<OnboardingTag[]>('/tags', { params: { target_type: tagTargetType } }),
     ]);
-    return { business, profile: profile.data, tags: tags.data };
+    const locations = Array.isArray(profile.data.locations) ? profile.data.locations : [];
+    return { business, locations, profile: profile.data, tags: tags.data };
   },
 
   async getLocations(businessId: string) {
-    return (
-      await apiClient.get<NonNullable<BusinessDetail['locations']>>(
-        `/businesses/${businessId}/locations`,
-      )
-    ).data;
+    return (await apiClient.get<BusinessLocation[]>(`/businesses/${businessId}/locations`)).data;
+  },
+
+  async updateHours(businessId: string, hours: BusinessHoursUpdate) {
+    return (await apiClient.put(`/businesses/${businessId}/hours`, { hours })).data;
+  },
+
+  async createLocation(businessId: string, payload: BusinessLocationUpdate) {
+    return (await apiClient.post(`/businesses/${businessId}/locations`, payload)).data;
+  },
+
+  async updateLocation(businessId: string, locationId: string, payload: BusinessLocationUpdate) {
+    return (await apiClient.patch(`/businesses/${businessId}/locations/${locationId}`, payload))
+      .data;
   },
 
   async updateProfile(businessId: string, payload: BusinessProfileUpdate) {

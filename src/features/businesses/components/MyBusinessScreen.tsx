@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@expo/ui/community/datetime-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -8,6 +9,7 @@ import {
   Alert,
   Animated,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   type StyleProp,
@@ -19,6 +21,9 @@ import {
 
 import {
   businessEditorApi,
+  type BusinessHoursUpdate,
+  type BusinessLocation,
+  type BusinessLocationUpdate,
   type BusinessContactUpdate,
   type BusinessProfileUpdate,
 } from '@/features/businesses/business-editor-api';
@@ -31,6 +36,7 @@ import {
 import { BottomSheet } from '@/components/BottomSheet';
 import { useSessionStore } from '@/stores/session-store';
 import { colors } from '@/theme/tokens';
+import { onboardingApi } from '@/features/onboarding/onboarding-api';
 
 type SaveStatus = 'idle' | 'dirty' | 'saved';
 
@@ -102,9 +108,9 @@ function BusinessEditor({
   const selectedTags = data.tags.filter((tag) => data.profile.tags?.includes(tag.name)).slice(0, 4);
   const visibleProfileTags = selectedTags.slice(0, 1);
   const hiddenProfileTags = selectedTags.length - visibleProfileTags.length;
-  const [editor, setEditor] = useState<'profile' | 'description' | 'contact' | 'facilities' | null>(
-    null,
-  );
+  const [editor, setEditor] = useState<
+    'profile' | 'description' | 'contact' | 'facilities' | 'hours' | 'location' | null
+  >(null);
   const [tagsVisible, setTagsVisible] = useState(false);
   const [descriptionStatus, setDescriptionStatus] = useState<SaveStatus>('idle');
   const [contactStatus, setContactStatus] = useState<SaveStatus>('idle');
@@ -125,6 +131,17 @@ function BusinessEditor({
   const contactMutation = useMutation({
     mutationFn: (payload: BusinessContactUpdate) =>
       businessEditorApi.updateContact(businessId, payload),
+    onSuccess: refresh,
+  });
+  const hoursMutation = useMutation({
+    mutationFn: (hours: BusinessHoursUpdate) => businessEditorApi.updateHours(businessId, hours),
+    onSuccess: refresh,
+  });
+  const locationMutation = useMutation({
+    mutationFn: (input: { locationId?: string; payload: BusinessLocationUpdate }) =>
+      input.locationId
+        ? businessEditorApi.updateLocation(businessId, input.locationId, input.payload)
+        : businessEditorApi.createLocation(businessId, input.payload),
     onSuccess: refresh,
   });
   const profilePhotoMutation = useMutation({
@@ -202,6 +219,40 @@ function BusinessEditor({
     profileMutation.mutate(profile, {
       onSuccess: () => setFacilitiesStatus('saved'),
       onError: () => Alert.alert('Não foi possível salvar', 'Tente novamente.'),
+    });
+  }
+  function saveHours(hours: BusinessHoursUpdate) {
+    const hasInvalidTime = hours.some(
+      (hour) =>
+        !hour.is_closed &&
+        (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hour.opens_at ?? '') ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(hour.closes_at ?? '') ||
+          (hour.opens_at ?? '') >= (hour.closes_at ?? '')),
+    );
+    if (hasInvalidTime) {
+      Alert.alert(
+        'Confira os horários',
+        'Use o formato HH:MM e informe o fechamento após a abertura.',
+      );
+      return;
+    }
+
+    const headquarters =
+      data.locations.find((location) => location.is_headquarter) ?? data.locations[0];
+    const otherLocationHours = (data.profile.hours ?? []).filter(
+      (hour) => hour.business_city_id && hour.business_city_id !== headquarters?.id,
+    );
+    const updatedHours = hours.map((hour) => ({
+      ...hour,
+      ...(headquarters?.id ? { business_city_id: headquarters.id } : {}),
+    }));
+    hoursMutation.mutate([...otherLocationHours, ...updatedHours], {
+      onSuccess: () => setEditor(null),
+      onError: (error) =>
+        Alert.alert(
+          'Não foi possível salvar os horários',
+          error instanceof Error ? error.message : 'Tente novamente.',
+        ),
     });
   }
 
@@ -323,16 +374,12 @@ function BusinessEditor({
           <ActionCard
             icon="time-outline"
             label="Horário de funcionamento"
-            onPress={() =>
-              Alert.alert('Horários', 'A edição de horários depende de suporte da API.')
-            }
+            onPress={() => setEditor('hours')}
           />
           <ActionCard
             icon="location-outline"
             label="Localização"
-            onPress={() =>
-              Alert.alert('Localização', 'A edição de localização depende de suporte da API.')
-            }
+            onPress={() => setEditor('location')}
           />
         </ScrollView>
 
@@ -373,13 +420,26 @@ function BusinessEditor({
         title={
           editor === 'contact'
             ? 'Contatos e redes sociais'
-            : editor === 'facilities'
-              ? 'Facilidades'
-              : editor === 'description'
-                ? 'Editar descrição'
-                : 'Editar perfil'
+            : editor === 'hours'
+              ? 'Horário de funcionamento'
+              : editor === 'location'
+                ? 'Localização do negócio'
+                : editor === 'facilities'
+                  ? 'Facilidades'
+                  : editor === 'description'
+                    ? 'Editar descrição'
+                    : 'Editar perfil'
         }
-        visible={editor !== null}
+        visible={editor !== null && editor !== 'hours' && editor !== 'location'}
+        footer={
+          editor === 'contact' ? (
+            <SheetSaveButton
+              loading={contactMutation.isPending}
+              onPress={saveContact}
+              status={contactStatus}
+            />
+          ) : undefined
+        }
         onClose={() => setEditor(null)}
       >
         {editor === 'profile' && (
@@ -404,40 +464,69 @@ function BusinessEditor({
         )}
         {editor === 'contact' && (
           <>
-            <TextField
+            <Text style={styles.sheetHint}>Adicione os canais que seus clientes podem usar.</Text>
+            <SocialField
+              icon="logo-instagram"
+              label="Instagram"
+              placeholder="@seu.negocio"
               value={contact.instagram ?? ''}
-              onChangeText={(instagram) => {
+              onValueChange={(instagram) => {
                 setContact({ ...contact, instagram });
                 setContactStatus('dirty');
               }}
-              placeholder="instagram.com/"
             />
-            <TextField
+            <SocialField
+              icon="logo-whatsapp"
+              label="WhatsApp"
+              placeholder="(88) 99999-9999"
               value={contact.whatsapp ?? ''}
-              onChangeText={(whatsapp) => {
+              onValueChange={(whatsapp) => {
                 setContact({ ...contact, whatsapp });
                 setContactStatus('dirty');
               }}
-              placeholder="WhatsApp"
               keyboardType="phone-pad"
             />
-            <TextField
+            <SocialField
+              icon="logo-facebook"
+              label="Facebook"
+              placeholder="facebook.com/seunegocio"
+              value={contact.facebook ?? ''}
+              onValueChange={(facebook) => {
+                setContact({ ...contact, facebook });
+                setContactStatus('dirty');
+              }}
+            />
+            <SocialField
+              icon="call-outline"
+              label="Telefone"
+              placeholder="(88) 3333-3333"
+              value={contact.phone ?? ''}
+              onValueChange={(phone) => {
+                setContact({ ...contact, phone });
+                setContactStatus('dirty');
+              }}
+              keyboardType="phone-pad"
+            />
+            <SocialField
+              icon="mail-outline"
+              label="E-mail"
+              placeholder="contato@seunegocio.com"
               value={contact.public_email ?? ''}
-              onChangeText={(public_email) => {
+              onValueChange={(public_email) => {
                 setContact({ ...contact, public_email });
                 setContactStatus('dirty');
               }}
-              placeholder="E-mail público"
               keyboardType="email-address"
             />
-            <TextField
+            <SocialField
+              icon="globe-outline"
+              label="Site"
+              placeholder="https://seunegocio.com"
               value={contact.website ?? ''}
-              onChangeText={(website) => {
+              onValueChange={(website) => {
                 setContact({ ...contact, website });
                 setContactStatus('dirty');
               }}
-              placeholder="Site"
-              autoCapitalize="none"
             />
           </>
         )}
@@ -457,14 +546,7 @@ function BusinessEditor({
             ))}
           </View>
         )}
-        {editor === 'contact' ? (
-          <FadeSaveButton
-            loading={contactMutation.isPending}
-            onPress={saveContact}
-            onSavedMessageExpired={() => setContactStatus('idle')}
-            status={contactStatus}
-          />
-        ) : editor === 'facilities' ? (
+        {editor === 'contact' ? null : editor === 'facilities' ? (
           <FadeSaveButton
             loading={profileMutation.isPending}
             onPress={saveFacilities}
@@ -480,6 +562,42 @@ function BusinessEditor({
           />
         )}
       </EditorModal>
+      <HoursSheet
+        key={`hours-${editor}`}
+        hours={(data.profile.hours ?? []).filter(
+          (hour) =>
+            !hour.business_city_id ||
+            hour.business_city_id ===
+              (data.locations.find((location) => location.is_headquarter) ?? data.locations[0])?.id,
+        )}
+        loading={hoursMutation.isPending}
+        onClose={() => setEditor(null)}
+        onSave={saveHours}
+        visible={editor === 'hours'}
+      />
+      <LocationSheet
+        key={`location-${editor}`}
+        initialLocation={
+          data.locations.find((location) => location.is_headquarter) ?? data.locations[0]
+        }
+        locations={data.locations}
+        loading={locationMutation.isPending}
+        onClose={() => setEditor(null)}
+        onSave={(payload, locationId) =>
+          locationMutation.mutate(
+            { payload, locationId },
+            {
+              onSuccess: () => setEditor(null),
+              onError: (error) =>
+                Alert.alert(
+                  'Não foi possível salvar a localização',
+                  error instanceof Error ? error.message : 'Tente novamente.',
+                ),
+            },
+          )
+        }
+        visible={editor === 'location'}
+      />
       <BusinessTagsSheet
         businessId={businessId}
         onClose={() => setTagsVisible(false)}
@@ -513,11 +631,13 @@ function ActionCard({
 
 function EditorModal({
   children,
+  footer,
   onClose,
   title,
   visible,
 }: {
   children: React.ReactNode;
+  footer?: React.ReactNode;
   onClose: () => void;
   title: string;
   visible: boolean;
@@ -531,6 +651,417 @@ function EditorModal({
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.editorContent}>{children}</ScrollView>
+      {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
+    </BottomSheet>
+  );
+}
+
+function SocialField({
+  icon,
+  label,
+  onValueChange,
+  ...inputProps
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onValueChange: (value: string) => void;
+} & Omit<React.ComponentProps<typeof TextInput>, 'onChange' | 'onChangeText'>) {
+  return (
+    <View style={styles.socialField}>
+      <View style={styles.socialFieldHeading}>
+        <View style={styles.socialIcon}>
+          <Ionicons color={colors.primary} name={icon} size={19} />
+        </View>
+        <Text style={styles.socialLabel}>{label}</Text>
+      </View>
+      <TextField {...inputProps} onChangeText={onValueChange} />
+    </View>
+  );
+}
+
+function SheetSaveButton({
+  loading,
+  onPress,
+  status,
+}: {
+  loading: boolean;
+  onPress: () => void;
+  status: SaveStatus;
+}) {
+  return (
+    <Pressable
+      disabled={loading || status !== 'dirty'}
+      onPress={onPress}
+      style={[styles.saveGroup, (loading || status !== 'dirty') && styles.disabled]}
+    >
+      {loading ? (
+        <ActivityIndicator color={colors.primaryForeground} />
+      ) : status === 'saved' ? (
+        <View style={styles.savedGroup}>
+          <Ionicons color={colors.primaryForeground} name="checkmark-circle" size={18} />
+          <Text style={styles.saveGroupText}>Alterações salvas</Text>
+        </View>
+      ) : (
+        <Text style={styles.saveGroupText}>Salvar alterações</Text>
+      )}
+    </Pressable>
+  );
+}
+
+const weekdays = [
+  { label: 'Segunda-feira', value: 1 },
+  { label: 'Terça-feira', value: 2 },
+  { label: 'Quarta-feira', value: 3 },
+  { label: 'Quinta-feira', value: 4 },
+  { label: 'Sexta-feira', value: 5 },
+  { label: 'Sábado', value: 6 },
+  { label: 'Domingo', value: 0 },
+];
+
+function createHoursDraft(hours: BusinessHoursUpdate): BusinessHoursUpdate {
+  return weekdays.map(({ value }) => {
+    const saved = hours.find((item) => item.weekday === value);
+    return saved
+      ? {
+          weekday: value,
+          is_closed: Boolean(saved.is_closed),
+          opens_at: saved.opens_at ?? '09:00',
+          closes_at: saved.closes_at ?? '18:00',
+        }
+      : { weekday: value, is_closed: true, opens_at: '09:00', closes_at: '18:00' };
+  });
+}
+
+function HoursSheet({
+  hours,
+  loading,
+  onClose,
+  onSave,
+  visible,
+}: {
+  hours: BusinessHoursUpdate;
+  loading: boolean;
+  onClose: () => void;
+  onSave: (hours: BusinessHoursUpdate) => void;
+  visible: boolean;
+}) {
+  const [draft, setDraft] = useState<BusinessHoursUpdate>(() => createHoursDraft(hours));
+  const [activeTimeTarget, setActiveTimeTarget] = useState<{
+    field: 'opens_at' | 'closes_at';
+    weekday: number;
+  } | null>(null);
+
+  function updateDay(weekday: number, updates: Partial<BusinessHoursUpdate[number]>) {
+    setDraft((current) =>
+      current.map((item) => (item.weekday === weekday ? { ...item, ...updates } : item)),
+    );
+  }
+
+  return (
+    <BottomSheet onClose={onClose} visible={visible}>
+      <View style={styles.modalHeader}>
+        <View>
+          <Text style={styles.title}>Horário de funcionamento</Text>
+          <Text style={styles.sheetHint}>Defina os dias e horários em que atende.</Text>
+        </View>
+        <Pressable accessibilityLabel="Fechar" onPress={onClose}>
+          <Ionicons color={colors.foreground} name="close" size={24} />
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={styles.hoursContent} showsVerticalScrollIndicator={false}>
+        {weekdays.map(({ label, value }) => {
+          const day = draft.find((item) => item.weekday === value);
+          const closed = day?.is_closed ?? true;
+          return (
+            <View key={value} style={styles.hoursDayCard}>
+              <View style={styles.hoursDayHeader}>
+                <Text style={styles.hoursDayLabel}>{label}</Text>
+                <Pressable
+                  onPress={() => updateDay(value, { is_closed: !closed })}
+                  style={styles.hoursToggle}
+                >
+                  <Text style={[styles.hoursToggleText, !closed && styles.hoursToggleActive]}>
+                    {closed ? 'Fechado' : 'Aberto'}
+                  </Text>
+                  <Ionicons
+                    color={closed ? colors.mutedForeground : colors.primary}
+                    name={closed ? 'radio-button-off-outline' : 'checkmark-circle'}
+                    size={20}
+                  />
+                </Pressable>
+              </View>
+              {!closed ? (
+                <>
+                  <View style={styles.hoursTimes}>
+                    <TimePickerButton
+                      accessibilityLabel={`Selecionar abertura ${label}`}
+                      onPress={() => setActiveTimeTarget({ field: 'opens_at', weekday: value })}
+                      value={day?.opens_at ?? '09:00'}
+                    />
+                    <Text style={styles.hoursSeparator}>até</Text>
+                    <TimePickerButton
+                      accessibilityLabel={`Selecionar fechamento ${label}`}
+                      onPress={() => setActiveTimeTarget({ field: 'closes_at', weekday: value })}
+                      value={day?.closes_at ?? '18:00'}
+                    />
+                  </View>
+                  {activeTimeTarget?.weekday === value ? (
+                    <>
+                      <DateTimePicker
+                        accentColor={colors.primary}
+                        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                        is24Hour
+                        key={`${value}-${activeTimeTarget.field}`}
+                        locale="pt_BR"
+                        mode="time"
+                        negativeButton={{ label: 'Cancelar' }}
+                        onDismiss={() => setActiveTimeTarget(null)}
+                        onValueChange={(_, selectedTime) => {
+                          updateDay(value, {
+                            [activeTimeTarget.field]: formatTimeValue(selectedTime),
+                          });
+                          if (Platform.OS !== 'ios') setActiveTimeTarget(null);
+                        }}
+                        positiveButton={{ label: 'Confirmar' }}
+                        presentation="dialog"
+                        style={styles.nativeTimePicker}
+                        themeVariant="dark"
+                        value={parseTimeValue(day?.[activeTimeTarget.field] ?? '09:00')}
+                      />
+                      {Platform.OS === 'ios' ? (
+                        <Pressable
+                          onPress={() => setActiveTimeTarget(null)}
+                          style={styles.timePickerDone}
+                        >
+                          <Text style={styles.timePickerDoneText}>Concluir seleção</Text>
+                        </Pressable>
+                      ) : null}
+                    </>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          );
+        })}
+      </ScrollView>
+      <View style={styles.sheetFooter}>
+        <Pressable
+          disabled={loading}
+          onPress={() =>
+            onSave(
+              draft.map((item) =>
+                item.is_closed ? { weekday: item.weekday, is_closed: true } : item,
+              ),
+            )
+          }
+          style={[styles.saveGroup, loading && styles.disabled]}
+        >
+          {loading ? (
+            <ActivityIndicator color={colors.primaryForeground} />
+          ) : (
+            <Text style={styles.saveGroupText}>Salvar horários</Text>
+          )}
+        </Pressable>
+      </View>
+    </BottomSheet>
+  );
+}
+
+function TimePickerButton({
+  accessibilityLabel,
+  onPress,
+  value,
+}: {
+  accessibilityLabel: string;
+  onPress: () => void;
+  value: string;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={styles.timePickerButton}
+    >
+      <Text style={styles.timePickerValue}>{value}</Text>
+      <Ionicons color={colors.mutedForeground} name="time-outline" size={16} />
+    </Pressable>
+  );
+}
+
+function parseTimeValue(value: string) {
+  const [hours, minutes] = value.split(':').map(Number);
+  const date = new Date();
+  date.setHours(hours || 0, minutes || 0, 0, 0);
+  return date;
+}
+
+function formatTimeValue(value: Date) {
+  return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+}
+
+function LocationSheet({
+  initialLocation,
+  locations,
+  loading,
+  onClose,
+  onSave,
+  visible,
+}: {
+  initialLocation?: BusinessLocation;
+  locations: BusinessLocation[];
+  loading: boolean;
+  onClose: () => void;
+  onSave: (payload: BusinessLocationUpdate, locationId?: string) => void;
+  visible: boolean;
+}) {
+  const citiesQuery = useQuery({
+    queryFn: onboardingApi.getCities,
+    queryKey: ['onboarding', 'cities'],
+    staleTime: 10 * 60_000,
+  });
+  const [selectedLocation, setSelectedLocation] = useState<BusinessLocation | undefined>(
+    () => initialLocation,
+  );
+  const [isHeadquarter, setIsHeadquarter] = useState(
+    () => initialLocation?.is_headquarter ?? locations.length === 0,
+  );
+  const [cityId, setCityId] = useState(
+    () => initialLocation?.city_id ?? initialLocation?.city?.id ?? '',
+  );
+  const [address, setAddress] = useState(() => initialLocation?.address ?? '');
+
+  function selectLocation(location: BusinessLocation) {
+    setSelectedLocation(location);
+    setIsHeadquarter(Boolean(location.is_headquarter));
+    setCityId(location.city_id ?? location.city?.id ?? '');
+    setAddress(location.address ?? '');
+  }
+
+  function addBranch() {
+    setSelectedLocation(undefined);
+    setIsHeadquarter(false);
+    setCityId('');
+    setAddress('');
+  }
+
+  function addHeadquarter() {
+    setSelectedLocation(undefined);
+    setIsHeadquarter(true);
+    setCityId('');
+    setAddress('');
+  }
+
+  const usedCityIds = new Set(
+    locations
+      .filter((location) => location.id !== selectedLocation?.id)
+      .map((location) => location.city_id ?? location.city?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
+
+  return (
+    <BottomSheet onClose={onClose} visible={visible}>
+      <View style={styles.modalHeader}>
+        <View>
+          <Text style={styles.title}>Localização do negócio</Text>
+          <Text style={styles.sheetHint}>Edite a matriz ou gerencie suas filiais.</Text>
+        </View>
+        <Pressable accessibilityLabel="Fechar" onPress={onClose}>
+          <Ionicons color={colors.foreground} name="close" size={24} />
+        </Pressable>
+      </View>
+      <ScrollView
+        contentContainerStyle={styles.locationContent}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.fieldLabel}>Unidades do negócio</Text>
+        {locations.map((location, index) => {
+          const locationId = location.id ?? `${location.city_id ?? location.city?.id}-${index}`;
+          const selected = selectedLocation?.id
+            ? selectedLocation.id === location.id
+            : selectedLocation === location;
+          return (
+            <Pressable
+              key={locationId}
+              onPress={() => selectLocation(location)}
+              style={[styles.locationUnitOption, selected && styles.cityOptionSelected]}
+            >
+              <Ionicons color={colors.foreground} name="storefront-outline" size={19} />
+              <View style={styles.locationUnitText}>
+                <Text style={styles.cityOptionName}>{location.city?.name ?? 'Localização'}</Text>
+                <Text style={styles.cityOptionState}>
+                  {location.is_headquarter ? 'Matriz' : 'Filial'}
+                </Text>
+              </View>
+              {selected ? (
+                <Ionicons color={colors.primary} name="checkmark-circle" size={20} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+        {!locations.some((location) => location.is_headquarter) ? (
+          <Pressable onPress={addHeadquarter} style={styles.addBranchButton}>
+            <Ionicons color={colors.foreground} name="add-circle-outline" size={20} />
+            <Text style={styles.addBranchText}>Adicionar matriz</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={addBranch} style={styles.addBranchButton}>
+          <Ionicons color={colors.foreground} name="add-circle-outline" size={20} />
+          <Text style={styles.addBranchText}>Adicionar filial</Text>
+        </Pressable>
+        <Text style={styles.fieldLabel}>Cidade</Text>
+        {citiesQuery.isLoading ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : citiesQuery.isError ? (
+          <Pressable onPress={() => void citiesQuery.refetch()}>
+            <Text style={styles.retryText}>
+              Não foi possível carregar as cidades. Tentar novamente
+            </Text>
+          </Pressable>
+        ) : (
+          citiesQuery.data?.map((city) => (
+            <Pressable
+              accessibilityState={{ disabled: usedCityIds.has(city.id) }}
+              disabled={usedCityIds.has(city.id)}
+              key={city.id}
+              onPress={() => setCityId(city.id)}
+              style={[
+                styles.cityOption,
+                cityId === city.id && styles.cityOptionSelected,
+                usedCityIds.has(city.id) && styles.cityOptionDisabled,
+              ]}
+            >
+              <View>
+                <Text style={styles.cityOptionName}>{city.name}</Text>
+                {city.state ? <Text style={styles.cityOptionState}>{city.state}</Text> : null}
+              </View>
+              {cityId === city.id ? (
+                <Ionicons color={colors.primary} name="checkmark-circle" size={20} />
+              ) : null}
+            </Pressable>
+          ))
+        )}
+        <Text style={styles.fieldLabel}>Endereço</Text>
+        <TextField onChangeText={setAddress} placeholder="Rua, número e bairro" value={address} />
+      </ScrollView>
+      <View style={styles.sheetFooter}>
+        <Pressable
+          disabled={!cityId || loading}
+          onPress={() =>
+            onSave(
+              { address: address.trim(), city_id: cityId, is_headquarter: isHeadquarter },
+              selectedLocation?.id,
+            )
+          }
+          style={[styles.saveGroup, (!cityId || loading) && styles.disabled]}
+        >
+          {loading ? (
+            <ActivityIndicator color={colors.primaryForeground} />
+          ) : (
+            <Text style={styles.saveGroupText}>Salvar {isHeadquarter ? 'matriz' : 'filial'}</Text>
+          )}
+        </Pressable>
+      </View>
     </BottomSheet>
   );
 }
@@ -907,6 +1438,104 @@ const styles = {
     justifyContent: 'space-between' as const,
   },
   editorContent: { gap: 12, paddingBottom: 12, paddingTop: 8 },
+  sheetFooter: { backgroundColor: '#18181B', paddingBottom: 4, paddingTop: 10 },
+  sheetHint: {
+    color: colors.mutedForeground,
+    fontFamily: 'DMSans-Regular',
+    fontSize: 13,
+    marginTop: 4,
+  },
+  socialField: { gap: 8 },
+  socialFieldHeading: { alignItems: 'center' as const, flexDirection: 'row' as const, gap: 8 },
+  socialIcon: {
+    alignItems: 'center' as const,
+    backgroundColor: 'rgba(159,255,139,0.1)',
+    borderRadius: 20,
+    height: 32,
+    justifyContent: 'center' as const,
+    width: 32,
+  },
+  socialLabel: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
+  hoursContent: { gap: 8, paddingBottom: 12, paddingTop: 12 },
+  hoursDayCard: { backgroundColor: '#27272A', borderRadius: 12, gap: 10, padding: 12 },
+  hoursDayHeader: {
+    alignItems: 'center' as const,
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+  },
+  hoursDayLabel: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
+  hoursToggle: { alignItems: 'center' as const, flexDirection: 'row' as const, gap: 7 },
+  hoursToggleText: { color: colors.mutedForeground, fontFamily: 'DMSans-Medium', fontSize: 13 },
+  hoursToggleActive: { color: colors.primary },
+  hoursTimes: { alignItems: 'center' as const, flexDirection: 'row' as const, gap: 8 },
+  hoursSeparator: { color: colors.mutedForeground, fontFamily: 'DMSans-Regular', fontSize: 13 },
+  timePickerButton: {
+    alignItems: 'center' as const,
+    backgroundColor: '#18181B',
+    borderColor: colors.border,
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: 'row' as const,
+    height: 42,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: 10,
+  },
+  timePickerValue: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 15 },
+  nativeTimePicker: { alignSelf: 'center' as const },
+  timePickerDone: { alignSelf: 'flex-end' as const, paddingHorizontal: 10, paddingVertical: 8 },
+  timePickerDoneText: { color: colors.primary, fontFamily: 'DMSans-SemiBold', fontSize: 13 },
+  locationContent: { gap: 10, paddingBottom: 12, paddingTop: 12 },
+  locationUnitOption: {
+    alignItems: 'center' as const,
+    backgroundColor: '#27272A',
+    borderColor: 'transparent',
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row' as const,
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  locationUnitText: { flex: 1, gap: 2 },
+  addBranchButton: {
+    alignItems: 'center' as const,
+    alignSelf: 'flex-start' as const,
+    flexDirection: 'row' as const,
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
+  addBranchText: { color: colors.foreground, fontFamily: 'DMSans-SemiBold', fontSize: 14 },
+  fieldLabel: {
+    color: colors.foreground,
+    fontFamily: 'DMSans-SemiBold',
+    fontSize: 14,
+    marginTop: 4,
+  },
+  cityOption: {
+    alignItems: 'center' as const,
+    backgroundColor: '#27272A',
+    borderColor: 'transparent',
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+    minHeight: 50,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  cityOptionSelected: { backgroundColor: 'rgba(159,255,139,0.08)', borderColor: colors.primary },
+  cityOptionDisabled: { opacity: 0.45 },
+  cityOptionName: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
+  cityOptionState: {
+    color: colors.mutedForeground,
+    fontFamily: 'DMSans-Regular',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  retryText: { color: colors.primary, fontFamily: 'DMSans-Medium', fontSize: 14 },
   tagHint: {
     color: colors.mutedForeground,
     fontFamily: 'DMSans-Regular',
