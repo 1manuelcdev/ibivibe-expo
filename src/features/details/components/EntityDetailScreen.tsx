@@ -1,15 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useState } from 'react';
 
 import type { BusinessDetail, CityDetail, EventDetail } from '@/features/details/detail-api';
 import { useDetailViewModel } from '@/features/details/viewmodels/useDetailViewModel';
@@ -21,6 +23,12 @@ import { ReviewSection } from '@/features/reviews/components/ReviewSection';
 import { colors } from '@/theme/tokens';
 
 type Kind = 'city' | 'event' | 'business';
+type BusinessPublicContact = {
+  href: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  text: string;
+};
 
 export function EntityDetailScreen({
   id,
@@ -229,16 +237,72 @@ function BusinessDetailPage({
   // serve como compatibilidade para empresas criadas antes desse alinhamento.
   const description = data.description?.trim() || data.bio?.trim() || 'Sem descrição disponível.';
   const contactRows = [
-    data.contact?.phone && { icon: 'call-outline' as const, text: data.contact.phone },
-    data.contact?.whatsapp && { icon: 'logo-whatsapp' as const, text: data.contact.whatsapp },
+    data.contact?.phone && {
+      href: `tel:${data.contact.phone.replace(/[^\d+]/g, '')}`,
+      icon: 'call-outline' as const,
+      label: 'Telefone',
+      text: data.contact.phone,
+    },
+    data.contact?.whatsapp && {
+      href: toWhatsAppUrl(data.contact.whatsapp),
+      icon: 'logo-whatsapp' as const,
+      label: 'WhatsApp',
+      text: data.contact.whatsapp,
+    },
     data.contact?.public_email && {
+      href: `mailto:${data.contact.public_email}`,
       icon: 'mail-outline' as const,
+      label: 'E-mail',
       text: data.contact.public_email,
     },
-    data.contact?.website && { icon: 'globe-outline' as const, text: data.contact.website },
-    data.contact?.instagram && { icon: 'logo-instagram' as const, text: data.contact.instagram },
-    data.contact?.facebook && { icon: 'logo-facebook' as const, text: data.contact.facebook },
-  ].filter(Boolean) as Array<{ icon: keyof typeof Ionicons.glyphMap; text: string }>;
+    data.contact?.website && {
+      href: toWebUrl(data.contact.website),
+      icon: 'globe-outline' as const,
+      label: 'Site',
+      text: data.contact.website,
+    },
+    data.contact?.instagram && {
+      href: toInstagramUrl(data.contact.instagram),
+      icon: 'logo-instagram' as const,
+      label: 'Instagram',
+      text: data.contact.instagram,
+    },
+    data.contact?.facebook && {
+      href: toFacebookUrl(data.contact.facebook),
+      icon: 'logo-facebook' as const,
+      label: 'Facebook',
+      text: data.contact.facebook,
+    },
+  ].filter(Boolean) as Array<{
+    href: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    label: string;
+    text: string;
+  }>;
+  const locations = data.locations ?? [];
+  const hours = data.hours ?? [];
+  const mainLocation = locations.find((location) => location.is_headquarter) ?? locations[0];
+  const mainSchedule = getTodaySchedule(hours, mainLocation?.id);
+  const contactSummary = contactRows.length
+    ? `${contactRows.length} canais para falar com a empresa`
+    : 'Contatos não informados';
+  const hoursSummary = mainSchedule
+    ? mainSchedule.is_closed
+      ? 'Fechado hoje'
+      : `Hoje · ${mainSchedule.opens_at ?? '—'}–${mainSchedule.closes_at ?? '—'}`
+    : hours.length
+      ? 'Ver horários cadastrados'
+      : 'Horários não informados';
+  const locationSummary = mainLocation
+    ? [
+        mainLocation.city?.name,
+        mainLocation.address ?? mainLocation.address_specific,
+        locations.length > 1 ? `+${locations.length - 1} unidades` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'Localização não informada';
+  const hoursByLocation = groupBusinessHours(hours, locations);
   const galleryImages =
     data.media?.filter((item) => item.media_type !== 'video').map((item) => item.url) ?? [];
   if (!galleryImages.length && data.avatar_url) galleryImages.push(data.avatar_url);
@@ -294,16 +358,19 @@ function BusinessDetailPage({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.actionScroller}>
           <View style={styles.businessActions}>
             <BusinessAction
+              detail={contactSummary}
               icon="albums-outline"
               label="Contatos e Redes sociais"
               onPress={() => setActiveSheet('contact')}
             />
             <BusinessAction
+              detail={hoursSummary}
               icon="time-outline"
               label="Horário de funcionamento"
               onPress={() => setActiveSheet('hours')}
             />
             <BusinessAction
+              detail={locationSummary}
               icon="location-outline"
               label="Localização"
               onPress={() => setActiveSheet('location')}
@@ -313,26 +380,21 @@ function BusinessDetailPage({
 
         <ReviewSection entityId={data.id} kind="business" />
 
-        {contactRows.length > 0 ||
-        data.locations?.length ||
-        data.hours?.length ||
-        data.services?.length ? (
-          <View style={styles.businessInfoSection}>
-            {contactRows.map((item) => (
-              <Info icon={item.icon} key={item.text} text={item.text} />
-            ))}
-            {data.hours?.some((hour) => !hour.is_closed) && (
-              <Info icon="time-outline" text="Horários disponíveis" />
-            )}
-            {data.locations?.map((location, index) => (
-              <Info
-                key={`${location.city?.name}-${index}`}
-                icon="location-outline"
-                text={`${location.city?.name ?? 'Localização'}${location.is_headquarter ? ' (matriz)' : ''}`}
-              />
-            ))}
-            {data.services?.map((service) => (
-              <Info icon="storefront-outline" key={service.name} text={service.name} />
+        {data.services?.length ? (
+          <View style={styles.businessServiceSection}>
+            <SectionTitle text="Serviços" />
+            {data.services.map((service) => (
+              <View key={service.name} style={styles.businessServiceRow}>
+                <Ionicons color={colors.primary} name="checkmark-circle-outline" size={20} />
+                <Text style={styles.businessServiceName}>{service.name}</Text>
+                {service.price != null ? (
+                  <Text style={styles.businessServicePrice}>
+                    {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
+                      service.price,
+                    )}
+                  </Text>
+                ) : null}
+              </View>
             ))}
           </View>
         ) : null}
@@ -343,7 +405,13 @@ function BusinessDetailPage({
         visible={activeSheet === 'contact'}
       >
         {contactRows.length ? (
-          contactRows.map((item) => <Info icon={item.icon} key={item.text} text={item.text} />)
+          contactRows.map((item) => (
+            <BusinessContactRow
+              key={item.label}
+              item={item}
+              onPress={() => void openBusinessContact(item)}
+            />
+          ))
         ) : (
           <SheetEmpty text="Esta empresa ainda não informou contatos públicos." />
         )}
@@ -353,13 +421,32 @@ function BusinessDetailPage({
         title="Horário de funcionamento"
         visible={activeSheet === 'hours'}
       >
-        {data.hours?.length ? (
-          data.hours.map((hour) => (
-            <View key={hour.weekday} style={styles.hoursRow}>
-              <Text style={styles.hoursDay}>{weekdayName(hour.weekday)}</Text>
-              <Text style={styles.hoursValue}>
-                {hour.is_closed ? 'Fechado' : `${hour.opens_at ?? '—'} às ${hour.closes_at ?? '—'}`}
-              </Text>
+        {hoursByLocation.length ? (
+          hoursByLocation.map((group) => (
+            <View key={group.key} style={styles.hoursGroup}>
+              <Text style={styles.hoursGroupTitle}>{group.label}</Text>
+              {group.hours.map((hour) => (
+                <View key={`${group.key}-${hour.weekday}`} style={styles.hoursRow}>
+                  <Text style={styles.hoursDay}>{weekdayName(hour.weekday)}</Text>
+                  <View style={styles.hoursValueGroup}>
+                    <Text
+                      style={[
+                        styles.hoursValue,
+                        hour.is_closed ? styles.closedValue : styles.openValue,
+                      ]}
+                    >
+                      {hour.is_closed
+                        ? 'Fechado'
+                        : `${hour.opens_at ?? '—'} às ${hour.closes_at ?? '—'}`}
+                    </Text>
+                    {hour.break_start && hour.break_end ? (
+                      <Text style={styles.hoursBreak}>
+                        Pausa {hour.break_start}–{hour.break_end}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              ))}
             </View>
           ))
         ) : (
@@ -371,17 +458,39 @@ function BusinessDetailPage({
         title="Localização"
         visible={activeSheet === 'location'}
       >
-        {data.locations?.length ? (
-          data.locations.map((location, index) => (
-            <View key={`${location.city?.name}-${index}`} style={styles.locationRow}>
-              <Ionicons color={colors.mutedForeground} name="location-outline" size={21} />
+        {locations.length ? (
+          locations.map((location, index) => (
+            <View
+              key={location.id ?? location.city_id ?? `${location.city?.name}-${index}`}
+              style={styles.locationCard}
+            >
+              <View style={styles.locationIconBubble}>
+                <Ionicons color={colors.primary} name="location-outline" size={20} />
+              </View>
               <View style={styles.locationText}>
                 <Text style={styles.locationName}>
                   {location.city?.name ?? 'Localização'}
-                  {location.is_headquarter ? ' (matriz)' : ''}
+                  {location.is_headquarter ? ' · Matriz' : ''}
                 </Text>
-                {location.address ? (
-                  <Text style={styles.locationAddress}>{location.address}</Text>
+                {(location.address ?? location.address_specific) ? (
+                  <Text style={styles.locationAddress}>
+                    {location.address ?? location.address_specific}
+                  </Text>
+                ) : null}
+                {location.neighborhood ? (
+                  <Text style={styles.locationMeta}>{location.neighborhood}</Text>
+                ) : null}
+                {location.postal_code ? (
+                  <Text style={styles.locationMeta}>CEP {location.postal_code}</Text>
+                ) : null}
+                {getMapUrl(location) ? (
+                  <Pressable
+                    onPress={() => void openBusinessLocation(location)}
+                    style={styles.mapButton}
+                  >
+                    <Text style={styles.mapButtonText}>Abrir no mapa</Text>
+                    <Ionicons color={colors.primary} name="open-outline" size={15} />
+                  </Pressable>
                 ) : null}
               </View>
             </View>
@@ -401,20 +510,134 @@ function BusinessDetailPage({
 }
 
 function BusinessAction({
+  detail,
   icon,
   label,
   onPress,
 }: {
+  detail: string;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={styles.businessAction}>
-      <Ionicons color={colors.mutedForeground} name={icon} size={24} />
+      <View style={styles.businessActionTop}>
+        <View style={styles.businessActionIcon}>
+          <Ionicons color={colors.primary} name={icon} size={20} />
+        </View>
+        <Ionicons color={colors.mutedForeground} name="chevron-forward" size={16} />
+      </View>
       <Text style={styles.businessActionText}>{label}</Text>
+      <Text numberOfLines={2} style={styles.businessActionDetail}>
+        {detail}
+      </Text>
     </Pressable>
   );
+}
+
+function BusinessContactRow({
+  item,
+  onPress,
+}: {
+  item: BusinessPublicContact;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="link" onPress={onPress} style={styles.contactRow}>
+      <View style={styles.contactIconBubble}>
+        <Ionicons color={colors.primary} name={item.icon} size={20} />
+      </View>
+      <View style={styles.contactTextGroup}>
+        <Text style={styles.contactLabel}>{item.label}</Text>
+        <Text numberOfLines={2} style={styles.contactValue}>
+          {item.text}
+        </Text>
+      </View>
+      <Ionicons color={colors.mutedForeground} name="open-outline" size={17} />
+    </Pressable>
+  );
+}
+
+async function openBusinessContact(contact: BusinessPublicContact) {
+  try {
+    await Linking.openURL(contact.href);
+  } catch {
+    Alert.alert(
+      'Link indisponível',
+      `Não foi possível abrir ${contact.label.toLocaleLowerCase('pt-BR')}.`,
+    );
+  }
+}
+
+function toWebUrl(value: string) {
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+}
+
+function toWhatsAppUrl(value: string) {
+  if (/^https?:\/\//i.test(value)) return value;
+  const number = value.replace(/\D/g, '');
+  return number ? `https://wa.me/${number}` : toWebUrl(value);
+}
+
+function toInstagramUrl(value: string) {
+  if (/^https?:\/\//i.test(value) || /instagram\.com/i.test(value)) return toWebUrl(value);
+  return `https://instagram.com/${value.trim().replace(/^@/, '')}`;
+}
+
+function toFacebookUrl(value: string) {
+  if (/^https?:\/\//i.test(value) || /facebook\.com|fb\.me/i.test(value)) return toWebUrl(value);
+  return `https://facebook.com/${value.trim().replace(/^@/, '')}`;
+}
+
+function getMapUrl(location: NonNullable<BusinessDetail['locations']>[number]) {
+  if (location.map_url) return location.map_url;
+  if (location.latitude != null && location.longitude != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`;
+  }
+  return null;
+}
+
+async function openBusinessLocation(location: NonNullable<BusinessDetail['locations']>[number]) {
+  const url = getMapUrl(location);
+  if (!url) return;
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert('Mapa indisponível', 'Não foi possível abrir esta localização no mapa.');
+  }
+}
+
+function getTodaySchedule(hours: NonNullable<BusinessDetail['hours']>, locationId?: string) {
+  const weekday = new Date().getDay();
+  return (
+    hours.find((hour) => hour.weekday === weekday && hour.business_city_id === locationId) ??
+    hours.find((hour) => hour.weekday === weekday && !hour.business_city_id)
+  );
+}
+
+function groupBusinessHours(
+  hours: NonNullable<BusinessDetail['hours']>,
+  locations: NonNullable<BusinessDetail['locations']>,
+) {
+  const groups = new Map<
+    string,
+    { key: string; label: string; hours: NonNullable<BusinessDetail['hours']> }
+  >();
+  for (const hour of hours) {
+    const key = hour.business_city_id ?? 'general';
+    const location = locations.find((item) => item.id === hour.business_city_id);
+    const label = location
+      ? `${location.city?.name ?? 'Unidade'}${location.is_headquarter ? ' · Matriz' : ''}`
+      : 'Horário geral';
+    const group = groups.get(key) ?? { key, label, hours: [] };
+    group.hours.push(hour);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => ({
+    ...group,
+    hours: group.hours.toSorted((left, right) => left.weekday - right.weekday),
+  }));
 }
 
 function BusinessInfoSheet({
@@ -631,19 +854,39 @@ const styles = {
   businessActions: { flexDirection: 'row' as const, gap: 12, paddingHorizontal: 16 },
   businessAction: {
     backgroundColor: '#27272A',
-    borderRadius: 8,
-    gap: 3,
-    height: 92,
+    borderColor: colors.border,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 7,
+    height: 128,
+    justifyContent: 'flex-start' as const,
+    padding: 12,
+    width: 176,
+  },
+  businessActionTop: {
+    alignItems: 'center' as const,
+    flexDirection: 'row' as const,
+    justifyContent: 'space-between' as const,
+  },
+  businessActionIcon: {
+    alignItems: 'center' as const,
+    backgroundColor: 'rgba(159,255,139,0.1)',
+    borderRadius: 18,
+    height: 34,
     justifyContent: 'center' as const,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    width: 128,
+    width: 34,
   },
   businessActionText: {
     color: colors.foreground,
-    fontFamily: 'DMSans-Medium',
+    fontFamily: 'DMSans-SemiBold',
     fontSize: 14,
-    lineHeight: 19,
+    lineHeight: 18,
+  },
+  businessActionDetail: {
+    color: colors.mutedForeground,
+    fontFamily: 'DMSans-Regular',
+    fontSize: 12,
+    lineHeight: 16,
   },
   sheetHeader: {
     alignItems: 'center' as const,
@@ -658,18 +901,45 @@ const styles = {
     fontSize: 14,
     lineHeight: 20,
   },
+  hoursGroup: { gap: 2 },
+  hoursGroupTitle: {
+    color: colors.foreground,
+    fontFamily: 'DMSans-SemiBold',
+    fontSize: 15,
+    marginBottom: 4,
+    marginTop: 8,
+  },
   hoursRow: {
-    alignItems: 'center' as const,
+    alignItems: 'flex-start' as const,
     borderBottomColor: colors.border,
     borderBottomWidth: 1,
     flexDirection: 'row' as const,
     justifyContent: 'space-between' as const,
-    paddingBottom: 12,
+    minHeight: 42,
+    paddingVertical: 10,
   },
   hoursDay: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
-  hoursValue: { color: colors.mutedForeground, fontFamily: 'DMSans-Regular', fontSize: 14 },
-  locationRow: { alignItems: 'flex-start' as const, flexDirection: 'row' as const, gap: 10 },
-  locationText: { flex: 1, gap: 3 },
+  hoursValueGroup: { alignItems: 'flex-end' as const, gap: 2 },
+  hoursValue: { fontFamily: 'DMSans-Medium', fontSize: 14 },
+  openValue: { color: colors.primary },
+  closedValue: { color: colors.mutedForeground },
+  hoursBreak: { color: colors.mutedForeground, fontFamily: 'DMSans-Regular', fontSize: 11 },
+  locationCard: {
+    backgroundColor: '#27272A',
+    borderRadius: 14,
+    flexDirection: 'row' as const,
+    gap: 12,
+    padding: 14,
+  },
+  locationIconBubble: {
+    alignItems: 'center' as const,
+    backgroundColor: 'rgba(159,255,139,0.1)',
+    borderRadius: 20,
+    height: 38,
+    justifyContent: 'center' as const,
+    width: 38,
+  },
+  locationText: { flex: 1, gap: 4 },
   locationName: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
   locationAddress: {
     color: colors.mutedForeground,
@@ -677,6 +947,50 @@ const styles = {
     fontSize: 14,
     lineHeight: 20,
   },
+  locationMeta: { color: colors.mutedForeground, fontFamily: 'DMSans-Regular', fontSize: 12 },
+  mapButton: {
+    alignItems: 'center' as const,
+    alignSelf: 'flex-start' as const,
+    flexDirection: 'row' as const,
+    gap: 5,
+    marginTop: 4,
+    paddingVertical: 4,
+  },
+  mapButtonText: { color: colors.primary, fontFamily: 'DMSans-SemiBold', fontSize: 13 },
+  contactRow: {
+    alignItems: 'center' as const,
+    backgroundColor: '#27272A',
+    borderRadius: 14,
+    flexDirection: 'row' as const,
+    gap: 12,
+    minHeight: 64,
+    padding: 12,
+  },
+  contactIconBubble: {
+    alignItems: 'center' as const,
+    backgroundColor: 'rgba(159,255,139,0.1)',
+    borderRadius: 20,
+    height: 38,
+    justifyContent: 'center' as const,
+    width: 38,
+  },
+  contactTextGroup: { flex: 1, gap: 2 },
+  contactLabel: { color: colors.mutedForeground, fontFamily: 'DMSans-Medium', fontSize: 12 },
+  contactValue: {
+    color: colors.foreground,
+    fontFamily: 'DMSans-Medium',
+    fontSize: 14,
+    lineHeight: 19,
+  },
+  businessServiceSection: { backgroundColor: '#27272A', borderRadius: 14, gap: 12, padding: 14 },
+  businessServiceRow: { alignItems: 'center' as const, flexDirection: 'row' as const, gap: 9 },
+  businessServiceName: {
+    color: colors.foreground,
+    flex: 1,
+    fontFamily: 'DMSans-Medium',
+    fontSize: 14,
+  },
+  businessServicePrice: { color: colors.primary, fontFamily: 'DMSans-SemiBold', fontSize: 13 },
   reviewSection: { gap: 10, marginTop: 6 },
   reviewTitle: { color: colors.foreground, fontFamily: 'DMSans-SemiBold', fontSize: 18 },
   reviewSummary: {

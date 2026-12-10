@@ -31,13 +31,26 @@ export type BusinessDetail = {
   avatar_url?: string | null;
   is_verified?: boolean;
   tags?: string[];
-  contact?: Record<string, string | null>;
+  contact?: {
+    facebook?: string | null;
+    instagram?: string | null;
+    phone?: string | null;
+    public_email?: string | null;
+    website?: string | null;
+    whatsapp?: string | null;
+  };
   locations?: Array<{
     id?: string;
     city_id?: string;
     city?: { id?: string; name?: string };
     is_headquarter?: boolean;
     address?: string | null;
+    address_specific?: string | null;
+    neighborhood?: string | null;
+    postal_code?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    map_url?: string | null;
   }>;
   hours?: Array<{
     business_city_id?: string | null;
@@ -45,6 +58,8 @@ export type BusinessDetail = {
     is_closed?: boolean;
     opens_at?: string | null;
     closes_at?: string | null;
+    break_start?: string | null;
+    break_end?: string | null;
   }>;
   services?: Array<{ name: string; price?: number | null }>;
   media?: DetailMedia[];
@@ -63,7 +78,7 @@ export const detailApi = {
     return (await apiClient.get<EventDetail>(`/events/${id}`)).data;
   },
   async business(id: string) {
-    return (await apiClient.get<BusinessDetail>(`/businesses/${id}`)).data;
+    return (await apiClient.get<BusinessDetail>(`/businesses/${id}/public-profile`)).data;
   },
   async businessMedia(id: string) {
     return (await apiClient.get<DetailMedia[]>(`/businesses/${id}/media`)).data;

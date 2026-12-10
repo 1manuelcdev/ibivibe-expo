@@ -20,7 +20,7 @@ describe('detail API', () => {
     await detailApi.business('business-1');
     await detailApi.businessMedia('business-1');
 
-    expect(mocks.get).toHaveBeenNthCalledWith(1, '/businesses/business-1');
+    expect(mocks.get).toHaveBeenNthCalledWith(1, '/businesses/business-1/public-profile');
     expect(mocks.get).toHaveBeenNthCalledWith(2, '/businesses/business-1/media');
   });
 });
