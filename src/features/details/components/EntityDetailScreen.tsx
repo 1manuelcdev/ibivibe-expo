@@ -281,27 +281,6 @@ function BusinessDetailPage({
   }>;
   const locations = data.locations ?? [];
   const hours = data.hours ?? [];
-  const mainLocation = locations.find((location) => location.is_headquarter) ?? locations[0];
-  const mainSchedule = getTodaySchedule(hours, mainLocation?.id);
-  const contactSummary = contactRows.length
-    ? `${contactRows.length} canais para falar com a empresa`
-    : 'Contatos não informados';
-  const hoursSummary = mainSchedule
-    ? mainSchedule.is_closed
-      ? 'Fechado hoje'
-      : `Hoje · ${mainSchedule.opens_at ?? '—'}–${mainSchedule.closes_at ?? '—'}`
-    : hours.length
-      ? 'Ver horários cadastrados'
-      : 'Horários não informados';
-  const locationSummary = mainLocation
-    ? [
-        mainLocation.city?.name,
-        mainLocation.address ?? mainLocation.address_specific,
-        locations.length > 1 ? `+${locations.length - 1} unidades` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : 'Localização não informada';
   const hoursByLocation = groupBusinessHours(hours, locations);
   const galleryImages =
     data.media?.filter((item) => item.media_type !== 'video').map((item) => item.url) ?? [];
@@ -358,19 +337,16 @@ function BusinessDetailPage({
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.actionScroller}>
           <View style={styles.businessActions}>
             <BusinessAction
-              detail={contactSummary}
               icon="albums-outline"
               label="Contatos e Redes sociais"
               onPress={() => setActiveSheet('contact')}
             />
             <BusinessAction
-              detail={hoursSummary}
               icon="time-outline"
               label="Horário de funcionamento"
               onPress={() => setActiveSheet('hours')}
             />
             <BusinessAction
-              detail={locationSummary}
               icon="location-outline"
               label="Localização"
               onPress={() => setActiveSheet('location')}
@@ -510,28 +486,18 @@ function BusinessDetailPage({
 }
 
 function BusinessAction({
-  detail,
   icon,
   label,
   onPress,
 }: {
-  detail: string;
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
 }) {
   return (
     <Pressable onPress={onPress} style={styles.businessAction}>
-      <View style={styles.businessActionTop}>
-        <View style={styles.businessActionIcon}>
-          <Ionicons color={colors.primary} name={icon} size={20} />
-        </View>
-        <Ionicons color={colors.mutedForeground} name="chevron-forward" size={16} />
-      </View>
+      <Ionicons color={colors.mutedForeground} name={icon} size={24} />
       <Text style={styles.businessActionText}>{label}</Text>
-      <Text numberOfLines={2} style={styles.businessActionDetail}>
-        {detail}
-      </Text>
     </Pressable>
   );
 }
@@ -606,14 +572,6 @@ async function openBusinessLocation(location: NonNullable<BusinessDetail['locati
   } catch {
     Alert.alert('Mapa indisponível', 'Não foi possível abrir esta localização no mapa.');
   }
-}
-
-function getTodaySchedule(hours: NonNullable<BusinessDetail['hours']>, locationId?: string) {
-  const weekday = new Date().getDay();
-  return (
-    hours.find((hour) => hour.weekday === weekday && hour.business_city_id === locationId) ??
-    hours.find((hour) => hour.weekday === weekday && !hour.business_city_id)
-  );
 }
 
 function groupBusinessHours(
@@ -854,39 +812,19 @@ const styles = {
   businessActions: { flexDirection: 'row' as const, gap: 12, paddingHorizontal: 16 },
   businessAction: {
     backgroundColor: '#27272A',
-    borderColor: colors.border,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 7,
-    height: 128,
-    justifyContent: 'flex-start' as const,
-    padding: 12,
-    width: 176,
-  },
-  businessActionTop: {
-    alignItems: 'center' as const,
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-  },
-  businessActionIcon: {
-    alignItems: 'center' as const,
-    backgroundColor: 'rgba(159,255,139,0.1)',
-    borderRadius: 18,
-    height: 34,
+    borderRadius: 8,
+    gap: 3,
+    height: 92,
     justifyContent: 'center' as const,
-    width: 34,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    width: 128,
   },
   businessActionText: {
     color: colors.foreground,
-    fontFamily: 'DMSans-SemiBold',
+    fontFamily: 'DMSans-Medium',
     fontSize: 14,
-    lineHeight: 18,
-  },
-  businessActionDetail: {
-    color: colors.mutedForeground,
-    fontFamily: 'DMSans-Regular',
-    fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 19,
   },
   sheetHeader: {
     alignItems: 'center' as const,
