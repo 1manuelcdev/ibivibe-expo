@@ -34,6 +34,7 @@ export type BusinessDetail = {
   contact?: Record<string, string | null>;
   locations?: Array<{
     id?: string;
+    city_id?: string;
     city?: { id?: string; name?: string };
     is_headquarter?: boolean;
     address?: string | null;

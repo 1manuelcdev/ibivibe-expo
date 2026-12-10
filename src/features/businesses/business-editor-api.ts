@@ -63,11 +63,11 @@ export const businessEditorApi = {
 
   async getEditorData(accountId: string, tagTargetType: TagTargetType = 'business') {
     const business = await businessEditorApi.getForAccount(accountId);
-    const [profile, tags, locations] = await Promise.all([
+    const [profile, tags] = await Promise.all([
       apiClient.get<BusinessDetail>(`/businesses/${business.id}/public-profile`),
       apiClient.get<OnboardingTag[]>('/tags', { params: { target_type: tagTargetType } }),
-      businessEditorApi.getLocations(business.id),
     ]);
+    const locations = Array.isArray(profile.data.locations) ? profile.data.locations : [];
     return { business, locations, profile: profile.data, tags: tags.data };
   },
 
