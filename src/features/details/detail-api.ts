@@ -39,6 +39,7 @@ export type BusinessDetail = {
     address?: string | null;
   }>;
   hours?: Array<{
+    business_city_id?: string | null;
     weekday: number;
     is_closed?: boolean;
     opens_at?: string | null;
