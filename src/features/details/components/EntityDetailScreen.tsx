@@ -361,7 +361,7 @@ function BusinessDetailPage({
             <SectionTitle text="Serviços" />
             {data.services.map((service) => (
               <View key={service.name} style={styles.businessServiceRow}>
-                <Ionicons color={colors.primary} name="checkmark-circle-outline" size={20} />
+                <Ionicons color={colors.foreground} name="checkmark-circle-outline" size={20} />
                 <Text style={styles.businessServiceName}>{service.name}</Text>
                 {service.price != null ? (
                   <Text style={styles.businessServicePrice}>
@@ -440,9 +440,7 @@ function BusinessDetailPage({
               key={location.id ?? location.city_id ?? `${location.city?.name}-${index}`}
               style={styles.locationCard}
             >
-              <View style={styles.locationIconBubble}>
-                <Ionicons color={colors.primary} name="location-outline" size={20} />
-              </View>
+              <Ionicons color={colors.foreground} name="location-outline" size={20} />
               <View style={styles.locationText}>
                 <Text style={styles.locationName}>
                   {location.city?.name ?? 'Localização'}
@@ -465,7 +463,7 @@ function BusinessDetailPage({
                     style={styles.mapButton}
                   >
                     <Text style={styles.mapButtonText}>Abrir no mapa</Text>
-                    <Ionicons color={colors.primary} name="open-outline" size={15} />
+                    <Ionicons color={colors.foreground} name="open-outline" size={15} />
                   </Pressable>
                 ) : null}
               </View>
@@ -496,7 +494,7 @@ function BusinessAction({
 }) {
   return (
     <Pressable onPress={onPress} style={styles.businessAction}>
-      <Ionicons color={colors.mutedForeground} name={icon} size={24} />
+      <Ionicons color={colors.foreground} name={icon} size={24} />
       <Text style={styles.businessActionText}>{label}</Text>
     </Pressable>
   );
@@ -511,16 +509,14 @@ function BusinessContactRow({
 }) {
   return (
     <Pressable accessibilityRole="link" onPress={onPress} style={styles.contactRow}>
-      <View style={styles.contactIconBubble}>
-        <Ionicons color={colors.primary} name={item.icon} size={20} />
-      </View>
+      <Ionicons color={colors.foreground} name={item.icon} size={20} />
       <View style={styles.contactTextGroup}>
         <Text style={styles.contactLabel}>{item.label}</Text>
         <Text numberOfLines={2} style={styles.contactValue}>
           {item.text}
         </Text>
       </View>
-      <Ionicons color={colors.mutedForeground} name="open-outline" size={17} />
+      <Ionicons color={colors.foreground} name="open-outline" size={17} />
     </Pressable>
   );
 }
@@ -869,14 +865,6 @@ const styles = {
     gap: 12,
     padding: 14,
   },
-  locationIconBubble: {
-    alignItems: 'center' as const,
-    backgroundColor: 'rgba(159,255,139,0.1)',
-    borderRadius: 20,
-    height: 38,
-    justifyContent: 'center' as const,
-    width: 38,
-  },
   locationText: { flex: 1, gap: 4 },
   locationName: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
   locationAddress: {
@@ -903,14 +891,6 @@ const styles = {
     gap: 12,
     minHeight: 64,
     padding: 12,
-  },
-  contactIconBubble: {
-    alignItems: 'center' as const,
-    backgroundColor: 'rgba(159,255,139,0.1)',
-    borderRadius: 20,
-    height: 38,
-    justifyContent: 'center' as const,
-    width: 38,
   },
   contactTextGroup: { flex: 1, gap: 2 },
   contactLabel: { color: colors.mutedForeground, fontFamily: 'DMSans-Medium', fontSize: 12 },
