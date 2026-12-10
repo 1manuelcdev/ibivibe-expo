@@ -1,10 +1,10 @@
-import { forwardRef, type ComponentProps } from 'react';
-import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
+import { forwardRef, type ComponentPropsWithoutRef } from 'react';
+import type { StyleProp, TextInputInstance, TextStyle, ViewStyle } from 'react-native';
 import { Text, TextInput, View } from 'react-native';
 
 import { colors, spacing } from '@/theme/tokens';
 
-type TextFieldProps = ComponentProps<typeof TextInput> & {
+type TextFieldProps = ComponentPropsWithoutRef<typeof TextInput> & {
   containerStyle?: StyleProp<ViewStyle>;
   error?: string;
   inputStyle?: StyleProp<TextStyle>;
@@ -12,7 +12,7 @@ type TextFieldProps = ComponentProps<typeof TextInput> & {
   required?: boolean;
 };
 
-export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
+export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField(
   { containerStyle, error, inputStyle, label, required = false, style: _style, ...props },
   ref,
 ) {

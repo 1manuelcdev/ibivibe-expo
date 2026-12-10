@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 
 import { colors } from '@/theme/tokens';
 
@@ -16,7 +17,7 @@ export function FullScreenImageViewer({
   visible: boolean;
 }) {
   const { height, width } = useWindowDimensions();
-  const scrollView = useRef<ScrollView>(null);
+  const scrollView = useRef<ScrollViewInstance>(null);
   const [activeIndex, setActiveIndex] = useState(initialIndex);
 
   if (!images.length) return null;

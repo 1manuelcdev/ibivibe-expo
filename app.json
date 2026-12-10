@@ -7,12 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "ibivibe",
-    "splash": {
-      "backgroundColor": "#0A0A0A"
-    },
     "ios": {
       "supportsTablet": true,
-      "associatedDomains": ["applinks:links.updates.ibivibe.com.br"],
+      "associatedDomains": [
+        "applinks:links.updates.ibivibe.com.br"
+      ],
       "bundleIdentifier": "com.manuelcdev.ibivibe",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -46,11 +45,8 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.manuelcdev.ibivibe"
     },
-    "androidNavigationBar": {
-      "backgroundColor": "#0A0A0A",
-      "barStyle": "light-content"
-    },
     "web": {
+      "output": "single",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
@@ -67,11 +63,25 @@
       "expo-sqlite",
       "expo-font",
       [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false,
+          "style": "light"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0A0A0A"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Permita o acesso às suas fotos para definir a imagem do seu negócio."
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "router": {},
