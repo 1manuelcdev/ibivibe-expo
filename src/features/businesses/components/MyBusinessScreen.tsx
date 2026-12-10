@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import DateTimePicker from '@expo/ui/community/datetime-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -8,6 +9,7 @@ import {
   Alert,
   Animated,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   type StyleProp,
@@ -743,6 +745,10 @@ function HoursSheet({
   visible: boolean;
 }) {
   const [draft, setDraft] = useState<BusinessHoursUpdate>(() => createHoursDraft(hours));
+  const [activeTimeTarget, setActiveTimeTarget] = useState<{
+    field: 'opens_at' | 'closes_at';
+    weekday: number;
+  } | null>(null);
 
   function updateDay(weekday: number, updates: Partial<BusinessHoursUpdate[number]>) {
     setDraft((current) =>
@@ -784,25 +790,54 @@ function HoursSheet({
                 </Pressable>
               </View>
               {!closed ? (
-                <View style={styles.hoursTimes}>
-                  <TextField
-                    accessibilityLabel={`Abertura ${label}`}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={5}
-                    onChangeText={(opens_at) => updateDay(value, { opens_at })}
-                    placeholder="09:00"
-                    value={day?.opens_at ?? ''}
-                  />
-                  <Text style={styles.hoursSeparator}>até</Text>
-                  <TextField
-                    accessibilityLabel={`Fechamento ${label}`}
-                    keyboardType="numbers-and-punctuation"
-                    maxLength={5}
-                    onChangeText={(closes_at) => updateDay(value, { closes_at })}
-                    placeholder="18:00"
-                    value={day?.closes_at ?? ''}
-                  />
-                </View>
+                <>
+                  <View style={styles.hoursTimes}>
+                    <TimePickerButton
+                      accessibilityLabel={`Selecionar abertura ${label}`}
+                      onPress={() => setActiveTimeTarget({ field: 'opens_at', weekday: value })}
+                      value={day?.opens_at ?? '09:00'}
+                    />
+                    <Text style={styles.hoursSeparator}>até</Text>
+                    <TimePickerButton
+                      accessibilityLabel={`Selecionar fechamento ${label}`}
+                      onPress={() => setActiveTimeTarget({ field: 'closes_at', weekday: value })}
+                      value={day?.closes_at ?? '18:00'}
+                    />
+                  </View>
+                  {activeTimeTarget?.weekday === value ? (
+                    <>
+                      <DateTimePicker
+                        accentColor={colors.primary}
+                        display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                        is24Hour
+                        key={`${value}-${activeTimeTarget.field}`}
+                        locale="pt_BR"
+                        mode="time"
+                        negativeButton={{ label: 'Cancelar' }}
+                        onDismiss={() => setActiveTimeTarget(null)}
+                        onValueChange={(_, selectedTime) => {
+                          updateDay(value, {
+                            [activeTimeTarget.field]: formatTimeValue(selectedTime),
+                          });
+                          if (Platform.OS !== 'ios') setActiveTimeTarget(null);
+                        }}
+                        positiveButton={{ label: 'Confirmar' }}
+                        presentation="dialog"
+                        style={styles.nativeTimePicker}
+                        themeVariant="dark"
+                        value={parseTimeValue(day?.[activeTimeTarget.field] ?? '09:00')}
+                      />
+                      {Platform.OS === 'ios' ? (
+                        <Pressable
+                          onPress={() => setActiveTimeTarget(null)}
+                          style={styles.timePickerDone}
+                        >
+                          <Text style={styles.timePickerDoneText}>Concluir seleção</Text>
+                        </Pressable>
+                      ) : null}
+                    </>
+                  ) : null}
+                </>
               ) : null}
             </View>
           );
@@ -829,6 +864,38 @@ function HoursSheet({
       </View>
     </BottomSheet>
   );
+}
+
+function TimePickerButton({
+  accessibilityLabel,
+  onPress,
+  value,
+}: {
+  accessibilityLabel: string;
+  onPress: () => void;
+  value: string;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={styles.timePickerButton}
+    >
+      <Text style={styles.timePickerValue}>{value}</Text>
+      <Ionicons color={colors.mutedForeground} name="time-outline" size={16} />
+    </Pressable>
+  );
+}
+
+function parseTimeValue(value: string) {
+  const [hours, minutes] = value.split(':').map(Number);
+  const date = new Date();
+  date.setHours(hours || 0, minutes || 0, 0, 0);
+  return date;
+}
+
+function formatTimeValue(value: Date) {
+  return `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
 }
 
 function LocationSheet({
@@ -1324,6 +1391,22 @@ const styles = {
   hoursToggleActive: { color: colors.primary },
   hoursTimes: { alignItems: 'center' as const, flexDirection: 'row' as const, gap: 8 },
   hoursSeparator: { color: colors.mutedForeground, fontFamily: 'DMSans-Regular', fontSize: 13 },
+  timePickerButton: {
+    alignItems: 'center' as const,
+    backgroundColor: '#18181B',
+    borderColor: colors.border,
+    borderRadius: 8,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: 'row' as const,
+    height: 42,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: 10,
+  },
+  timePickerValue: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 15 },
+  nativeTimePicker: { alignSelf: 'center' as const },
+  timePickerDone: { alignSelf: 'flex-end' as const, paddingHorizontal: 10, paddingVertical: 8 },
+  timePickerDoneText: { color: colors.primary, fontFamily: 'DMSans-SemiBold', fontSize: 13 },
   locationContent: { gap: 10, paddingBottom: 12, paddingTop: 12 },
   fieldLabel: {
     color: colors.foreground,
