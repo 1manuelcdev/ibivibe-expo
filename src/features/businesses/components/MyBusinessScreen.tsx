@@ -561,7 +561,7 @@ function BusinessEditor({
         )}
       </EditorModal>
       <HoursSheet
-        key={editor}
+        key={`hours-${editor}`}
         hours={(data.profile.hours ?? []).filter(
           (hour) =>
             !hour.business_city_id ||
@@ -574,7 +574,7 @@ function BusinessEditor({
         visible={editor === 'hours'}
       />
       <LocationSheet
-        key={editor}
+        key={`location-${editor}`}
         initialLocation={
           data.locations.find((location) => location.is_headquarter) ?? data.locations[0]
         }
