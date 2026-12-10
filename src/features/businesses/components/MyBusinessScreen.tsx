@@ -580,6 +580,7 @@ function BusinessEditor({
         initialLocation={
           data.locations.find((location) => location.is_headquarter) ?? data.locations[0]
         }
+        locations={data.locations}
         loading={locationMutation.isPending}
         onClose={() => setEditor(null)}
         onSave={(payload, locationId) =>
@@ -900,12 +901,14 @@ function formatTimeValue(value: Date) {
 
 function LocationSheet({
   initialLocation,
+  locations,
   loading,
   onClose,
   onSave,
   visible,
 }: {
   initialLocation?: BusinessLocation;
+  locations: BusinessLocation[];
   loading: boolean;
   onClose: () => void;
   onSave: (payload: BusinessLocationUpdate, locationId?: string) => void;
@@ -916,17 +919,51 @@ function LocationSheet({
     queryKey: ['onboarding', 'cities'],
     staleTime: 10 * 60_000,
   });
+  const [selectedLocation, setSelectedLocation] = useState<BusinessLocation | undefined>(
+    () => initialLocation,
+  );
+  const [isHeadquarter, setIsHeadquarter] = useState(
+    () => initialLocation?.is_headquarter ?? locations.length === 0,
+  );
   const [cityId, setCityId] = useState(
     () => initialLocation?.city_id ?? initialLocation?.city?.id ?? '',
   );
   const [address, setAddress] = useState(() => initialLocation?.address ?? '');
+
+  function selectLocation(location: BusinessLocation) {
+    setSelectedLocation(location);
+    setIsHeadquarter(Boolean(location.is_headquarter));
+    setCityId(location.city_id ?? location.city?.id ?? '');
+    setAddress(location.address ?? '');
+  }
+
+  function addBranch() {
+    setSelectedLocation(undefined);
+    setIsHeadquarter(false);
+    setCityId('');
+    setAddress('');
+  }
+
+  function addHeadquarter() {
+    setSelectedLocation(undefined);
+    setIsHeadquarter(true);
+    setCityId('');
+    setAddress('');
+  }
+
+  const usedCityIds = new Set(
+    locations
+      .filter((location) => location.id !== selectedLocation?.id)
+      .map((location) => location.city_id ?? location.city?.id)
+      .filter((id): id is string => Boolean(id)),
+  );
 
   return (
     <BottomSheet onClose={onClose} visible={visible}>
       <View style={styles.modalHeader}>
         <View>
           <Text style={styles.title}>Localização do negócio</Text>
-          <Text style={styles.sheetHint}>Escolha a cidade e informe o endereço.</Text>
+          <Text style={styles.sheetHint}>Edite a matriz ou gerencie suas filiais.</Text>
         </View>
         <Pressable accessibilityLabel="Fechar" onPress={onClose}>
           <Ionicons color={colors.foreground} name="close" size={24} />
@@ -937,6 +974,41 @@ function LocationSheet({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <Text style={styles.fieldLabel}>Unidades do negócio</Text>
+        {locations.map((location, index) => {
+          const locationId = location.id ?? `${location.city_id ?? location.city?.id}-${index}`;
+          const selected = selectedLocation?.id
+            ? selectedLocation.id === location.id
+            : selectedLocation === location;
+          return (
+            <Pressable
+              key={locationId}
+              onPress={() => selectLocation(location)}
+              style={[styles.locationUnitOption, selected && styles.cityOptionSelected]}
+            >
+              <Ionicons color={colors.foreground} name="storefront-outline" size={19} />
+              <View style={styles.locationUnitText}>
+                <Text style={styles.cityOptionName}>{location.city?.name ?? 'Localização'}</Text>
+                <Text style={styles.cityOptionState}>
+                  {location.is_headquarter ? 'Matriz' : 'Filial'}
+                </Text>
+              </View>
+              {selected ? (
+                <Ionicons color={colors.primary} name="checkmark-circle" size={20} />
+              ) : null}
+            </Pressable>
+          );
+        })}
+        {!locations.some((location) => location.is_headquarter) ? (
+          <Pressable onPress={addHeadquarter} style={styles.addBranchButton}>
+            <Ionicons color={colors.foreground} name="add-circle-outline" size={20} />
+            <Text style={styles.addBranchText}>Adicionar matriz</Text>
+          </Pressable>
+        ) : null}
+        <Pressable onPress={addBranch} style={styles.addBranchButton}>
+          <Ionicons color={colors.foreground} name="add-circle-outline" size={20} />
+          <Text style={styles.addBranchText}>Adicionar filial</Text>
+        </Pressable>
         <Text style={styles.fieldLabel}>Cidade</Text>
         {citiesQuery.isLoading ? (
           <ActivityIndicator color={colors.primary} />
@@ -949,9 +1021,15 @@ function LocationSheet({
         ) : (
           citiesQuery.data?.map((city) => (
             <Pressable
+              accessibilityState={{ disabled: usedCityIds.has(city.id) }}
+              disabled={usedCityIds.has(city.id)}
               key={city.id}
               onPress={() => setCityId(city.id)}
-              style={[styles.cityOption, cityId === city.id && styles.cityOptionSelected]}
+              style={[
+                styles.cityOption,
+                cityId === city.id && styles.cityOptionSelected,
+                usedCityIds.has(city.id) && styles.cityOptionDisabled,
+              ]}
             >
               <View>
                 <Text style={styles.cityOptionName}>{city.name}</Text>
@@ -971,8 +1049,8 @@ function LocationSheet({
           disabled={!cityId || loading}
           onPress={() =>
             onSave(
-              { address: address.trim(), city_id: cityId, is_headquarter: true },
-              initialLocation?.id,
+              { address: address.trim(), city_id: cityId, is_headquarter: isHeadquarter },
+              selectedLocation?.id,
             )
           }
           style={[styles.saveGroup, (!cityId || loading) && styles.disabled]}
@@ -980,7 +1058,7 @@ function LocationSheet({
           {loading ? (
             <ActivityIndicator color={colors.primaryForeground} />
           ) : (
-            <Text style={styles.saveGroupText}>Salvar localização</Text>
+            <Text style={styles.saveGroupText}>Salvar {isHeadquarter ? 'matriz' : 'filial'}</Text>
           )}
         </Pressable>
       </View>
@@ -1408,6 +1486,28 @@ const styles = {
   timePickerDone: { alignSelf: 'flex-end' as const, paddingHorizontal: 10, paddingVertical: 8 },
   timePickerDoneText: { color: colors.primary, fontFamily: 'DMSans-SemiBold', fontSize: 13 },
   locationContent: { gap: 10, paddingBottom: 12, paddingTop: 12 },
+  locationUnitOption: {
+    alignItems: 'center' as const,
+    backgroundColor: '#27272A',
+    borderColor: 'transparent',
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: 'row' as const,
+    gap: 10,
+    minHeight: 52,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  locationUnitText: { flex: 1, gap: 2 },
+  addBranchButton: {
+    alignItems: 'center' as const,
+    alignSelf: 'flex-start' as const,
+    flexDirection: 'row' as const,
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
+  },
+  addBranchText: { color: colors.foreground, fontFamily: 'DMSans-SemiBold', fontSize: 14 },
   fieldLabel: {
     color: colors.foreground,
     fontFamily: 'DMSans-SemiBold',
@@ -1427,6 +1527,7 @@ const styles = {
     paddingVertical: 8,
   },
   cityOptionSelected: { backgroundColor: 'rgba(159,255,139,0.08)', borderColor: colors.primary },
+  cityOptionDisabled: { opacity: 0.45 },
   cityOptionName: { color: colors.foreground, fontFamily: 'DMSans-Medium', fontSize: 14 },
   cityOptionState: {
     color: colors.mutedForeground,
